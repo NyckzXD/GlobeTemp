@@ -8,13 +8,13 @@ Globo terrestre 3D interativo com um mapa de calor da **temperatura do ar a 2 m*
 
 - **Globo 3D** com rotação automática (para ao arrastar), cor chapada, linhas de costa nítidas (Natural Earth 1:50m), fronteiras discretas e atmosfera colorida.
 - **Mapa de calor na GPU**: a grade (6°) vai para uma textura de floats e o shader da superfície faz interpolação **bicúbica** (Catmull-Rom) por fragmento. Fica nítido em qualquer zoom, e trocar a paleta ou o horário é instantâneo.
-- **Linha do tempo**: a série horária vai de 6 h atrás até 24 h à frente. Por padrão o globo acompanha o relógio (mistura suave entre as horas). Dá para arrastar o slider, tocar a animação ou voltar para **Now**.
+- **Linha do tempo**: a série horária vai de 6 h atrás até 24 h à frente. Por padrão o globo acompanha o relógio (mistura suave entre as horas). Dá para arrastar o slider, tocar a animação ou voltar para **Agora**.
 - **5 escalas de cor** com **legenda** de -40 °C a 50 °C: Térmica (divergente, centrada em 0 °C), Viridis, Cividis (segura para daltonismo), Plasma e Magma. A escolha fica salva no navegador.
 - **Tooltip** com a temperatura interpolada sob o cursor, no horário exibido (o mesmo valor que o shader pinta), e as coordenadas. No celular, toque sem arrastar.
 - **Estatísticas** do horário exibido: mínimo, máximo e média global **ponderada por área**.
-- **Indicador de estado**: `Live`, `Updating`, `Retrying`, `Stale`, `Estimated`, `Offline`.
+- **Indicador de estado**: Ao vivo, Atualizando, Tentando de novo, Desatualizado, Estimado e Offline.
 - **Horário da busca** e crédito ao Open-Meteo no rodapé do painel.
-- **Atualização** automática (6–12 h) com contagem regressiva e botão **Force Update** (cooldown de 10 min e teto diário de cota).
+- **Atualização** automática (6–12 h) com contagem regressiva e botão **Atualizar agora** (cooldown de 10 min e teto diário de cota; se uma rodada já estiver em andamento, ele só espera por ela).
 - **Painel recolhível**, que vira uma folha na parte de baixo da tela no celular.
 - **Acessibilidade**: foco visível no teclado, rótulos nos controles e menos movimento (sem rotação automática nem animações) para quem ativa `prefers-reduced-motion`.
 
@@ -32,7 +32,7 @@ python -m globetemp
 
 Abra <http://localhost:5005>.
 
-Nos primeiros minutos (uma rodada leva uns 3,5 min) o globo mostra uma **estimativa por latitude** (estado `Estimated`). Assim que a primeira busca ao Open-Meteo termina, os dados reais substituem a estimativa e ficam salvos em `cache.json`. Ao reiniciar, o servidor usa esse cache e só busca de novo quando o intervalo vence.
+Nos primeiros minutos (uma rodada leva uns 3,5 min) o globo mostra uma **estimativa por latitude** (estado Estimado). Assim que a primeira busca ao Open-Meteo termina, os dados reais substituem a estimativa e ficam salvos em `cache.json`. Ao reiniciar, o servidor usa esse cache e só busca de novo quando o intervalo vence.
 
 ### Variáveis de ambiente
 
@@ -145,7 +145,7 @@ Resposta:
 { "status": "ok", "interval": 480, "refresh": "queued", "retry_after": 600 }
 ```
 
-`refresh` é `"queued"` ou `"cooldown"`, e `retry_after` diz em quantos segundos um novo pedido será aceito. Erros de validação respondem `400`/`411`/`413`/`415` com `{ "error": "..." }`.
+`refresh` é `"queued"`, `"cooldown"` ou `"in_progress"` (já havia uma rodada em andamento: os dados novos vêm dela, sem gastar cota de novo). `retry_after` diz em quantos segundos um novo pedido será aceito (`0` em `in_progress`). Erros de validação respondem `400`/`411`/`413`/`415` com `{ "error": "..." }`.
 
 ---
 
@@ -153,7 +153,7 @@ Resposta:
 
 - **Resolução da grade**: `GRID_STEP` em `globetemp/config.py`. O cliente deriva os eixos dos dados, então não precisa mudar nada no JS. Recalcule a cota antes: localizações únicas × atualizações por dia deve ficar abaixo de 10.000.
 - **Paletas**: `PALETTES` em `static/js/palettes.js`. Cada paleta tem um rótulo, a cor da atmosfera e uma lista de paradas `{ t, c }` (temperatura → RGB). O seletor e a legenda são gerados a partir dela.
-- **Aparência do globo**: luzes, relevo e atmosfera em `static/js/globe.js`; a sobreposição da Terra em `static/js/heatmap.js`.
+- **Aparência do globo**: atmosfera, câmera, rotação e linhas de costa em `static/js/globe.js`; a cor da superfície, o lado noturno e o crepúsculo no shader de `static/js/heatmap.js`.
 
 ---
 
@@ -168,7 +168,7 @@ npm install
 |---|---|
 | `pytest` | Testes do backend (sem rede: o Open-Meteo é simulado). |
 | `ruff check .` / `ruff format .` | Lint e formatação do Python. |
-| `npm test` | Testes do JS puro (`palettes.js`, `grid.js`, status) com `node:test`. |
+| `npm test` | Testes do JS puro (paletas, grade, sol, TopoJSON, status e linha do tempo) com `node:test`. |
 | `npm run lint` | ESLint no JS. |
 
 O GitHub Actions (`.github/workflows/ci.yml`) roda tudo isso em cada push no `master` e em cada pull request.
@@ -189,5 +189,4 @@ Código sob a licença [MIT](LICENSE). Os dados e recursos de terceiros abaixo s
 ## Créditos
 
 - Dados meteorológicos: [Open-Meteo.com](https://open-meteo.com/), licenciados sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Fronteiras dos países: [Natural Earth](https://www.naturalearthdata.com/) (domínio público), via exemplos do globe.gl.
-- Texturas da Terra: exemplos do [three-globe](https://github.com/vasturiano/three-globe).
+- Linhas de costa e fronteiras: [Natural Earth](https://www.naturalearthdata.com/) 1:50m (domínio público), via [world-atlas](https://github.com/topojson/world-atlas).

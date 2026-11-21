@@ -166,16 +166,16 @@ class TemperatureService:
         except HTTPError as e:
             if e.code == 429:
                 wait = max(config.RATE_LIMIT_BACKOFF, open_meteo.retry_after_seconds(e))
-                log.warning('Open-Meteo rate limited (429). Backing off %ss.', wait)
+                log.warning('Open-Meteo limitou as requisições (429). Nova tentativa em %ss.', wait)
             else:
                 wait = self._error_backoff()
-                log.warning('Open-Meteo HTTP error: %s. Nova tentativa em %ss.', e, wait)
+                log.warning('Erro HTTP do Open-Meteo: %s. Nova tentativa em %ss.', e, wait)
             self._backoff_until = time.time() + wait
             return None
         except Exception as e:
             wait = self._error_backoff()
             self._backoff_until = time.time() + wait
-            log.warning('Open-Meteo fetch failed: %s. Nova tentativa em %ss.', e, wait)
+            log.warning('Falha ao buscar no Open-Meteo: %s. Nova tentativa em %ss.', e, wait)
             return None
 
         fetched, self._partial = self._partial, {}
@@ -230,8 +230,9 @@ class TemperatureService:
 
     def refresh_once(self):
         """Executa uma busca agora. Devolve True se aplicou dados novos."""
-        self._force = False
-        self.refreshing = True
+        with self._lock:
+            self._force = False
+            self.refreshing = True
         try:
             result = self._fetch_real_temps()
         finally:
@@ -246,7 +247,7 @@ class TemperatureService:
         now = current_hour_iso()
         k = max((i for i, t in enumerate(times) if t <= now), default=0)
         log.info(
-            'Real temperatures updated (%s horários) — agora: min %s  avg %s  max %s',
+            'Temperaturas reais atualizadas (%s horários). Agora: mín %s  média %s  máx %s',
             len(times),
             self._stats[k]['min'],
             self._stats[k]['avg'],
@@ -276,16 +277,23 @@ class TemperatureService:
 
     # ─── API pública ───────────────────────────────────────────────────────────
     def request_refresh(self):
-        """Pede uma atualização imediata. Devolve (aceito, segundos_para_poder_de_novo)."""
-        now = time.time()
-        wait = max(self._last_forced + config.FORCE_COOLDOWN, self._backoff_until) - now
-        wait = max(wait, self.budget_wait(now))
-        if wait > 0:
-            return False, math.ceil(wait)
-        self._last_forced = now
-        self._force = True
+        """Pede uma atualização imediata. Devolve (situação, segundos_para_poder_de_novo).
+
+        A situação é `queued` (aceito), `cooldown` (cedo demais ou sem cota) ou `in_progress`
+        (já há uma rodada em andamento: os dados novos vêm dela, sem gastar cota de novo).
+        """
+        with self._lock:
+            if self.refreshing:
+                return 'in_progress', 0
+            now = time.time()
+            wait = max(self._last_forced + config.FORCE_COOLDOWN, self._backoff_until) - now
+            wait = max(wait, self.budget_wait(now))
+            if wait > 0:
+                return 'cooldown', math.ceil(wait)
+            self._last_forced = now
+            self._force = True
         self._refresh_now.set()
-        return True, config.FORCE_COOLDOWN
+        return 'queued', config.FORCE_COOLDOWN
 
     def set_interval(self, minutes):
         self.interval = max(config.MIN_INTERVAL_MIN, min(config.MAX_INTERVAL_MIN, int(minutes)))

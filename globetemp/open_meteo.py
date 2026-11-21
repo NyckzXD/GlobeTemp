@@ -2,7 +2,7 @@ import json
 import urllib.parse
 import urllib.request
 
-from . import config
+from . import __version__, config
 
 
 def fetch_chunk(chunk):
@@ -21,7 +21,7 @@ def fetch_chunk(chunk):
         'timezone': 'UTC',
     }
     url = config.OPEN_METEO_URL + '?' + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={'User-Agent': 'thermal-earth/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': f'globetemp/{__version__}'})
     with urllib.request.urlopen(req, timeout=config.REQUEST_TIMEOUT) as resp:
         body = json.loads(resp.read().decode('utf-8'))
 

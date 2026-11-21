@@ -83,8 +83,8 @@ def test_daily_budget_blocks_extra_rounds(make_service, monkeypatch):
     assert svc.refresh_once()
     wait = svc.budget_wait()
     assert 0 < wait <= 86400
-    accepted, retry = svc.request_refresh()
-    assert not accepted
+    status, retry = svc.request_refresh()
+    assert status == 'cooldown'
     assert retry >= wait
     assert not svc.is_due()
 
@@ -99,7 +99,7 @@ def test_daily_budget_survives_restart(make_service, monkeypatch):
     restarted = make_service()
     assert sum(n for _, n in restarted._usage) == 2 * 1742
     assert restarted.budget_wait() == pytest.approx(svc.budget_wait(), abs=2)
-    assert not restarted.request_refresh()[0]
+    assert restarted.request_refresh()[0] == 'cooldown'
 
 
 def test_failed_round_still_counts_against_budget(make_service, fake_api):
@@ -174,13 +174,30 @@ def test_force_refresh_has_cooldown(make_service):
     svc.refresh_once()
     assert not svc.is_due()
 
-    accepted, _ = svc.request_refresh()
-    assert accepted
+    status, _ = svc.request_refresh()
+    assert status == 'queued'
     assert svc.is_due()
 
-    accepted, wait = svc.request_refresh()
-    assert not accepted
+    status, wait = svc.request_refresh()
+    assert status == 'cooldown'
     assert 0 < wait <= config.FORCE_COOLDOWN
+
+
+def test_force_during_round_does_not_queue_another(make_service, fake_api):
+    svc = make_service()
+    answers = []
+    original = svc.fetch_chunk
+
+    def fetch_and_force(chunk):
+        if not answers:  # pede para forçar no meio da rodada (ex.: rodada agendada)
+            answers.append(svc.request_refresh())
+        return original(chunk)
+
+    svc.fetch_chunk = fetch_and_force
+    assert svc.refresh_once()
+    assert answers == [('in_progress', 0)]
+    assert not svc.is_due()  # nenhuma segunda rodada logo em seguida
+    assert len(fake_api.calls) == 18  # uma rodada só (1.742 localizações em lotes de 100)
 
 
 @pytest.mark.parametrize(('value', 'expected'), [(15, 360), (480, 480), (9999, 720)])

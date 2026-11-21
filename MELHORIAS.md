@@ -1,5 +1,7 @@
 # GlobeTemp — Análise técnica e plano de melhorias
 
+> **Documento histórico.** As Fases 1 a 3 já foram aplicadas e o código mudou bastante desde então (`server.py` e `app.js` viraram o pacote `globetemp/` e os módulos de `static/js/`; o intervalo hoje é de 360 a 720 min). As referências `arquivo:linha` abaixo apontam para a versão antiga. O que ainda está em aberto é a Fase 4 (seção 6).
+
 > Análise feita sobre o estado atual do `master` (commit `a36db9e`): `server.py`, `static/app.js`, `static/index.html`, `static/style.css` e `README.MD`.
 > Os itens estão ordenados por prioridade dentro de cada seção. Referências no formato `arquivo:linha`.
 

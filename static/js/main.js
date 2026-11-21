@@ -123,6 +123,7 @@ async function forceUpdate() {
             await sleep(3000);
             return;
         }
+        // 'queued' ou 'in_progress' (já havia uma rodada em curso): espera os dados novos
         const before = state.lastUpdate;
         const deadline = Date.now() + FORCE_POLL_TIMEOUT_MS;
         setStatus('updating');

@@ -88,9 +88,7 @@ class RequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
             result['interval'] = self.service.set_interval(value)
         if payload.get('action') == 'force_update':
-            accepted, seconds = self.service.request_refresh()
-            result['refresh'] = 'queued' if accepted else 'cooldown'
-            result['retry_after'] = seconds
+            result['refresh'], result['retry_after'] = self.service.request_refresh()
         self._send_json(200, result)
 
 
